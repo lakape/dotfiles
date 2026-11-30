@@ -162,6 +162,77 @@ let
     done
     exit 1
   '';
+  # Apps signed with a free Apple ID stop working after 7 days. Reads the
+  # expiry dates of the provisioning profiles straight from the iPhone (no
+  # Apple ID needed, only the pairing) and returns one line per profile that
+  # expires within the given number of days or has already expired.
+  expiryReport = pkgs.writeText "ios-profile-expiry.py" ''
+    import datetime, glob, re, sys
+
+    directory, warn_days = sys.argv[1], float(sys.argv[2])
+    now = datetime.datetime.now(datetime.timezone.utc)
+    lines = []
+    for path in sorted(glob.glob(directory + "/*.mobileprovision")):
+        data = open(path, "rb").read()
+        start, end = data.find(b"<?xml"), data.rfind(b"</plist>")
+        if start < 0 or end < 0:
+            continue
+        xml = data[start:end + 8].decode("utf-8", "replace")
+
+        def value(key):
+            match = re.search(r"<key>%s</key>\s*<(?:date|string)>([^<]*)<" % key, xml)
+            return match.group(1) if match else None
+
+        # Profiles of a free account are called "iOS Team Provisioning Profile: <bundle id>"
+        name, expires = value("Name"), value("ExpirationDate")
+        if not name or not expires or not name.startswith("iOS Team Provisioning Profile:"):
+            continue
+        app = re.sub(r"\.[A-Z0-9]{10}$", "", name.split(":", 1)[1].strip())
+        expires = datetime.datetime.strptime(expires, "%Y-%m-%dT%H:%M:%SZ").replace(
+            tzinfo=datetime.timezone.utc)
+        left = expires - now
+        when = expires.astimezone().strftime("%d.%m. %H:%M")
+        if left.total_seconds() <= 0:
+            lines.append("%s: abgelaufen seit %s" % (app, when))
+        elif left.total_seconds() <= warn_days * 86400:
+            hours = int(left.total_seconds() // 3600)
+            remaining = "%d Std." % hours if hours < 24 else "%d Tage %d Std." % (hours // 24, hours % 24)
+            lines.append("%s: noch %s (bis %s)" % (app, remaining, when))
+    print("\n".join(lines))
+  '';
+
+  # Desktop notification when an app on a connected iPhone/iPad is about to
+  # expire (default: 2 days before, EXPIRY_WARN_DAYS changes that). A device
+  # that was just plugged in is not ready for a while (usbmuxd pairs it first,
+  # a locked iPhone does not answer), so this keeps trying for about 2 minutes.
+  expiryCheck = pkgs.writeShellApplication {
+    name = "iloader-expiry-check";
+    runtimeInputs = [ pkgs.coreutils pkgs.libimobiledevice pkgs.libnotify pkgs.python3 ];
+    text = ''
+      workdir="$(mktemp -d)"
+      trap 'rm -rf "$workdir"' EXIT
+
+      for _ in $(seq 24); do
+        checked=0
+        for udid in $(timeout 10 idevice_id -l 2>/dev/null || true); do
+          mkdir -p "$workdir/$udid"
+          rm -f "$workdir/$udid"/*.mobileprovision
+          timeout 20 ideviceprovision -u "$udid" copy "$workdir/$udid" >/dev/null 2>&1 || continue
+          checked=1
+          report="$(python3 -I ${expiryReport} "$workdir/$udid" "''${EXPIRY_WARN_DAYS:-2}")"
+          if [ -n "$report" ]; then
+            device="$(timeout 10 idevicename -u "$udid" 2>/dev/null || echo iPhone)"
+            notify-send --app-name=iLoader --urgency=critical --icon=dialog-warning \
+              "$device: Apps bald abgelaufen, jetzt in iLoader neu signieren" "$report"
+          fi
+        done
+        [ "$checked" = 1 ] && exit 0
+        sleep 5
+      done
+      echo "No iPhone answered within 2 minutes (locked, or not trusted yet?)" >&2
+    '';
+  };
+
 in
 {
   environment.systemPackages = [ iloader ];
@@ -178,7 +249,7 @@ in
   # other IDs (190x, 8600) and are ignored. The device asks the user's systemd
   # instance for the service.
   services.udev.extraRules = ''
-    ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ENV{PRODUCT}=="5ac/12[9a][0-9a-f]/*", TAG+="systemd", ENV{SYSTEMD_USER_WANTS}+="iloader-autostart.service"
+    ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ENV{PRODUCT}=="5ac/12[9a][0-9a-f]/*", TAG+="systemd", ENV{SYSTEMD_USER_WANTS}+="iloader-autostart.service iloader-expiry.service"
   '';
 
   # Runs only inside the desktop session; a device that is already connected
@@ -196,6 +267,21 @@ in
     serviceConfig = {
       ExecCondition = iosDeviceConnected;
       ExecStart = lib.getExe iloader;
+    };
+  };
+
+  # Checks the expiry dates once per plug-in (and at login when a device is
+  # already connected). Silent while every app has more than 2 days left.
+  systemd.user.services.iloader-expiry = {
+    description = "Warn when apps on a connected iPhone or iPad are about to expire";
+    wantedBy = [ "graphical-session.target" ];
+    after = [ "graphical-session.target" ];
+    requisite = [ "graphical-session.target" ];
+    partOf = [ "graphical-session.target" ];
+    serviceConfig = {
+      Type = "oneshot";
+      ExecCondition = iosDeviceConnected;
+      ExecStart = lib.getExe expiryCheck;
     };
   };
 }
