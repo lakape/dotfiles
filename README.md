@@ -13,7 +13,7 @@ The primary user is called `user` (set once as `username` in `flake.nix` and as 
 - **Hibernation:** The installer creates a swap partition sized from the RAM (RAM + √RAM, rounded up), which is used to resume from hibernation. zram stays the primary swap for normal operation.
 - **Boot:** systemd-boot on a 1 GiB EFI partition; the five newest generations are kept in the boot menu.
 - **Storage footprint:** ~13–14 GiB after installation. At least 50 GiB of disk space is recommended for generations, build caches and user data (plus the swap partition).
-- **Applications:** Helium browser (built-in uBlock Origin, Bitwarden installed by policy), Ladybird browser, Teams for Linux, Blip file transfer, T3 Code desktop app (`t3code.nix`) with the Antigravity ACP runtime `agy` (`antigravity.nix`) and the Parakeet Ultra speech model for German/English voice input (`t3code-speech.nix`), Matt Pocock's agent skills for Claude Code, Codex, Gemini, Antigravity & co. (`agent-skills.nix`), iLoader (`iloader.nix`: patched for Apple's November 2026 sign-in change, opens automatically when an iPhone or iPad is connected and never twice), PipeWire audio, Podman, Node.js, Python 3, PostgreSQL client, Apple SF-Pro fonts.
+- **Applications:** Helium browser (built-in uBlock Origin, Bitwarden installed by policy), Ladybird browser (`ladybird.nix`: the official AppImage; version, URL and hash come from ladybird.org's `releases.json`, which `update-flake` re-fetches, so it follows the newest release instead of nixpkgs' monthly snapshot), Teams for Linux, Blip file transfer, T3 Code desktop app (`t3code.nix`) with the Antigravity ACP runtime `agy` (`antigravity.nix`) and the Parakeet Ultra speech model for German/English voice input (`t3code-speech.nix`), Matt Pocock's agent skills for Claude Code, Codex, Gemini, Antigravity & co. (`agent-skills.nix`), iLoader (`iloader.nix`: patched for Apple's November 2026 sign-in change, opens automatically when an iPhone or iPad is connected and never twice, warns 2 days before a signed app expires), PipeWire audio, Podman, Node.js, Python 3, PostgreSQL client, Apple SF-Pro fonts.
 
 ---
 
@@ -135,6 +135,8 @@ rebuild        # sudo nixos-rebuild switch --flake /home/user/dotfiles#nixos
 update-flake   # cd /home/user/dotfiles && nix flake update
 ```
 
+`update-flake` also fetches Ladybird's release manifest again; the next `rebuild` installs the newest Ladybird release. To update only Ladybird: `cd ~/dotfiles && nix flake update ladybird-releases && rebuild`.
+
 ### Desktop Settings
 
 - **KDE Plasma** settings (shortcuts, KWin, default browser) are declared in `plasma.nix` and applied on every rebuild. To turn settings changed in the GUI into Nix code, run `nix run github:nix-community/plasma-manager#rc2nix` and copy the relevant parts into `plasma.nix`.
@@ -204,7 +206,8 @@ sudo nix-store --optimise
 ├── antigravity.nix            # Antigravity CLI (agy), ACP runtime for T3 Code
 ├── agent-skills.nix           # Matt Pocock's agent skills for Claude Code, Codex & co.
 ├── t3code-speech.nix          # T3 Code voice input: Parakeet Ultra preinstalled, dictation preselected
-├── iloader.nix                # iLoader: Apple ID sign-in fix, fixed usbmuxd, opens for a connected iPhone/iPad, single window
+├── ladybird.nix               # Ladybird from the official AppImage; version and hash from ladybird.org's releases.json
+├── iloader.nix                # iLoader: Apple ID sign-in fix, fixed usbmuxd, opens for a connected iPhone/iPad, single window, expiry warning
 ├── home.nix                   # Home Manager: user files, KOS defaults, shell aliases
 ├── plasma.nix                 # KDE Plasma settings (plasma-manager)
 ├── filesystems.nix            # Partitions and swap by label (boot, nixos, swap)

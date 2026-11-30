@@ -60,6 +60,18 @@
         "type": "github"
       }
     },
+    "ladybird-releases": {
+      "flake": false,
+      "locked": {
+        "narHash": "sha256-WhnjgthjThu7C4tcgFIKuCl4ubJGIYUQdfmqIvEX3DA=",
+        "type": "file",
+        "url": "https://download.ladybird.org/releases.json"
+      },
+      "original": {
+        "type": "file",
+        "url": "https://download.ladybird.org/releases.json"
+      }
+    },
     "mattpocock-skills": {
       "flake": false,
       "locked": {
@@ -136,6 +148,7 @@
         "blip": "blip",
         "helium": "helium",
         "home-manager": "home-manager",
+        "ladybird-releases": "ladybird-releases",
         "mattpocock-skills": "mattpocock-skills",
         "nextkde": "nextkde",
         "nixpkgs": "nixpkgs",

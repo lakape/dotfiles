@@ -1,7 +1,7 @@
 # 100% Reproducible Unified NixOS Configuration
 # Everything in ONE single configuration file for any computer.
 
-{ config, options, pkgs, lib, username, ... }:
+{ config, options, pkgs, lib, username, inputs, ... }:
 
 {
   imports = [
@@ -339,7 +339,7 @@
     kdePackages.kdialog
     cifs-utils
     # Browser (Helium comes from programs.helium) & communication
-    ladybird
+    (callPackage ./ladybird.nix { releases = inputs.ladybird-releases; })
     teams-for-linux
     # Coding agents (official desktop app, see t3code.nix)
     (callPackage ./t3code.nix { })

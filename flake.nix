@@ -24,6 +24,12 @@
       url = "github:blip-net/nix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    # Release manifest of ladybird.org: version, URL and checksum of the newest
+    # Ladybird (see ladybird.nix). `update-flake` fetches it again.
+    ladybird-releases = {
+      url = "file+https://download.ladybird.org/releases.json";
+      flake = false;
+    };
     # Agent skills for Claude Code, Codex & co. (see agent-skills.nix)
     mattpocock-skills = {
       url = "github:mattpocock/skills";
