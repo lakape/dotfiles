@@ -244,6 +244,14 @@ in
   services.usbmuxd.package =
     lib.mkIf (lib.versionOlder pkgs.usbmuxd.version usbmuxdFixed.version) usbmuxdFixed;
 
+  # The kernel's apple-mfi-fastcharge driver grabs every Apple USB device the
+  # moment it is plugged in. usbmuxd then switches the iPhone to its usbmux
+  # configuration at the same time, loses the device ("LIBUSB_ERROR_NO_DEVICE")
+  # and never sees it again: idevice_id lists nothing and iLoader says "No device
+  # found" until the next plug-in. The driver only adds a charge-limit switch
+  # that nobody here uses.
+  boot.blacklistedKernelModules = [ "apple_mfi_fastcharge" ];
+
   # Open iLoader when an iPhone or iPad is plugged in. The product ID range
   # 05ac:12[9a]x is the iOS device range from usbmuxd's own udev rules; Macs use
   # other IDs (190x, 8600) and are ignored. The device asks the user's systemd
