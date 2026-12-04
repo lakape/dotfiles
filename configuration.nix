@@ -349,6 +349,7 @@
     bluez-tools
     git
     gh
+    glab
     # Desktop & Clipboard utilities
     wl-clipboard
     cliphist
