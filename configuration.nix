@@ -341,6 +341,8 @@
     # Browser (Helium comes from programs.helium) & communication
     (callPackage ./ladybird.nix { releases = inputs.ladybird-releases; })
     teams-for-linux
+    # Video downloader (official AppImage, see clipgrab.nix)
+    (callPackage ./clipgrab.nix { })
     # Coding agents (official desktop app, see t3code.nix)
     (callPackage ./t3code.nix { })
     # Antigravity ACP runtime (`agy`), picked up by T3 Code from PATH
