@@ -46,9 +46,12 @@ appimageTools.wrapType2 {
   extraInstallCommands = ''
     install -Dm644 ${contents}/org.ladybird.Ladybird.desktop \
       $out/share/applications/org.ladybird.Ladybird.desktop
-    # `Exec=Ladybird` inside the AppImage; the wrapper is called `ladybird`.
-    substituteInPlace $out/share/applications/org.ladybird.Ladybird.desktop \
-      --replace-fail 'Exec=Ladybird ' 'Exec=ladybird '
+    # Point every Exec= line at our wrapper `ladybird`, keeping the arguments.
+    # Upstream has shipped both `Exec=Ladybird` and `Exec=ladybird`; a fixed
+    # string replacement broke the build when it changed, this does not.
+    sed -i -E 's|^(Try)?Exec=[^ ]+|\1Exec=ladybird|' \
+      $out/share/applications/org.ladybird.Ladybird.desktop
+    grep -q '^Exec=ladybird' $out/share/applications/org.ladybird.Ladybird.desktop
     install -Dm644 ${contents}/org.ladybird.Ladybird.svg \
       $out/share/icons/hicolor/scalable/apps/org.ladybird.Ladybird.svg
   '';
