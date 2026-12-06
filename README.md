@@ -131,9 +131,12 @@ There is no default password: without the `passwd` steps nobody can log in.
 ### Rebuilding and Updating
 
 ```bash
+update         # update everything: newest versions, test build, switch, commit flake.lock
 rebuild        # sudo nixos-rebuild switch --flake /home/user/dotfiles#nixos
 update-flake   # cd /home/user/dotfiles && nix flake update
 ```
+
+`update` is the one command for updating system and programs. It runs `nix flake update`, builds the new system without touching the running one, and only then switches to it. If the build fails, it restores the previous `flake.lock`, so the repository and the system stay as they were. After a successful switch it commits and pushes the new `flake.lock` (only that file).
 
 `update-flake` also fetches Ladybird's release manifest again; the next `rebuild` installs the newest Ladybird release. To update only Ladybird: `cd ~/dotfiles && nix flake update ladybird-releases && rebuild`.
 

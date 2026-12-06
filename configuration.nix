@@ -363,6 +363,42 @@
     pnpm
     postgresql
     podman-compose
+
+    # `update`: update and switch in one step, never leaving a broken flake.lock.
+    # Builds the new system first; if the build fails, the old flake.lock comes
+    # back and nothing is switched. On success the new flake.lock is committed
+    # and pushed, so the repository stays clean.
+    (writeShellApplication {
+      name = "update";
+      text = ''
+        repo=/home/${username}/dotfiles
+        cd "$repo"
+        backup=$(mktemp)
+        trap 'rm -f "$backup"' EXIT
+        cp flake.lock "$backup"
+
+        echo "==> Fetching the newest versions"
+        nix flake update
+
+        echo "==> Test build (the running system is not touched)"
+        if ! nix build --no-link "$repo#nixosConfigurations.nixos.config.system.build.toplevel"; then
+          cp "$backup" flake.lock
+          echo
+          echo "update: the build failed, the old flake.lock is restored." >&2
+          echo "update: your system is unchanged. Error details are above." >&2
+          exit 1
+        fi
+
+        echo "==> Switching to the new system"
+        /run/wrappers/bin/sudo nixos-rebuild switch --flake "$repo#nixos"
+
+        if ! git diff --quiet -- flake.lock; then
+          git commit -q -m "chore: update flake inputs" -- flake.lock
+          git push -q || echo "update: push failed, the commit stays local." >&2
+        fi
+        echo "==> Done"
+      '';
+    })
   ];
 
   # Fonts (Apple SF-Pro font collection)
