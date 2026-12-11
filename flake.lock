@@ -63,7 +63,7 @@
     "ladybird-releases": {
       "flake": false,
       "locked": {
-        "narHash": "sha256-rM297MIxC6RSyu4pKKicAwh4YbAkZ5OD8McXO1pY8iY=",
+        "narHash": "sha256-GicBG/p2tE/uy/+skaJOyzo54FG5NzKlfA1Z7iPQzbM=",
         "type": "file",
         "url": "https://download.ladybird.org/releases.json"
       },
