@@ -368,11 +368,12 @@
     podman-compose
 
     # `update`: update and switch in one step, never leaving a broken flake.lock.
-    # Also raises T3 Code (pinned in t3code.nix, which `nix flake update` does
-    # not touch) to its newest stable GitHub release; never downgrades.
-    # Builds the new system first; if the build fails, the old flake.lock and
-    # t3code.nix come back and nothing is switched. On success both are
-    # committed and pushed, so the repository stays clean.
+    # Also raises T3 Code (t3code.nix, newest stable GitHub release) and the
+    # Antigravity CLI (antigravity.nix, Google's update manifest), which are
+    # pinned outside the flake inputs; never downgrades either.
+    # Builds the new system first; if the build fails, the old flake.lock,
+    # t3code.nix and antigravity.nix come back and nothing is switched. On
+    # success they are committed and pushed, so the repository stays clean.
     (writeShellApplication {
       name = "update";
       runtimeInputs = [ curl jq ];
@@ -381,7 +382,14 @@
         cd "$repo"
         backup=$(mktemp -d)
         trap 'rm -rf "$backup"' EXIT
-        cp flake.lock t3code.nix "$backup/"
+        pinned="flake.lock t3code.nix antigravity.nix"
+        # shellcheck disable=SC2086
+        cp $pinned "$backup/"
+
+        # True if version $2 is newer than version $1.
+        newer() {
+          [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -n1)" = "$2" ]
+        }
 
         echo "==> Fetching the newest versions"
         nix flake update
@@ -391,10 +399,9 @@
         t3_current=$(sed -n -E 's/^  version = "([^"]+)";$/\1/p' t3code.nix)
         if t3_tag=$(curl -fsSL https://api.github.com/repos/pingdotgg/t3code/releases/latest | jq -er .tag_name); then
           t3_latest=''${t3_tag#v}
-          t3_newest=$(printf '%s\n%s\n' "$t3_current" "$t3_latest" | sort -V | tail -n1)
           if ! [[ $t3_latest =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "update: unexpected T3 Code tag '$t3_tag', T3 Code stays at $t3_current." >&2
-          elif [ "$t3_latest" = "$t3_current" ] || [ "$t3_newest" != "$t3_latest" ]; then
+          elif ! newer "$t3_current" "$t3_latest"; then
             echo "T3 Code $t3_current is current."
           else
             t3_url="https://github.com/pingdotgg/t3code/releases/download/v$t3_latest/T3-Code-x86_64.AppImage"
@@ -413,11 +420,37 @@
           echo "update: GitHub not reachable, T3 Code stays at $t3_current." >&2
         fi
 
+        echo "==> Checking for a new Antigravity CLI release"
+        agy_updated=""
+        agy_current=$(sed -n -E 's/^  version = "([^"]+)";$/\1/p' antigravity.nix)
+        agy_manifest="https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/linux_amd64.json"
+        if agy_json=$(curl -fsSL "$agy_manifest") \
+          && agy_latest=$(jq -er .version <<<"$agy_json") \
+          && agy_url=$(jq -er .url <<<"$agy_json") \
+          && agy_hex=$(jq -er .sha512 <<<"$agy_json"); then
+          if ! [[ $agy_latest =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && $agy_url =~ ^https://storage\.googleapis\.com/[A-Za-z0-9./_-]+$ && $agy_hex =~ ^[0-9a-f]{128}$ ]]; then
+            echo "update: unexpected Antigravity manifest, Antigravity stays at $agy_current." >&2
+          elif ! newer "$agy_current" "$agy_latest"; then
+            echo "Antigravity $agy_current is current."
+          else
+            agy_hash=$(nix hash convert --hash-algo sha512 --to sri "$agy_hex")
+            sed -i -E \
+              -e "s|^(  version = )\"[^\"]*\";|\1\"$agy_latest\";|" \
+              -e "s|^(    url = )\"[^\"]*\";|\1\"$agy_url\";|" \
+              -e "s|^(    hash = )\"[^\"]*\";|\1\"$agy_hash\";|" \
+              antigravity.nix
+            agy_updated=$agy_latest
+            echo "Antigravity: $agy_current -> $agy_latest"
+          fi
+        else
+          echo "update: Antigravity manifest not reachable, Antigravity stays at $agy_current." >&2
+        fi
+
         echo "==> Test build (the running system is not touched)"
         if ! nix build --no-link "$repo#nixosConfigurations.nixos.config.system.build.toplevel"; then
-          cp "$backup/flake.lock" "$backup/t3code.nix" .
+          for f in $pinned; do cp "$backup/$f" .; done
           echo
-          echo "update: the build failed, the old flake.lock and t3code.nix are restored." >&2
+          echo "update: the build failed, the old flake.lock, t3code.nix and antigravity.nix are restored." >&2
           echo "update: your system is unchanged. Error details are above." >&2
           exit 1
         fi
@@ -425,12 +458,17 @@
         echo "==> Switching to the new system"
         /run/wrappers/bin/sudo nixos-rebuild switch --flake "$repo#nixos"
 
-        if ! git diff --quiet -- flake.lock t3code.nix; then
+        # shellcheck disable=SC2086
+        if ! git diff --quiet -- $pinned; then
           msg="chore: update flake inputs"
           if [ -n "$t3_updated" ]; then
-            msg="$msg and T3 Code to $t3_updated"
+            msg="$msg, T3 Code to $t3_updated"
           fi
-          git commit -q -m "$msg" -- flake.lock t3code.nix
+          if [ -n "$agy_updated" ]; then
+            msg="$msg, Antigravity to $agy_updated"
+          fi
+          # shellcheck disable=SC2086
+          git commit -q -m "$msg" -- $pinned
           git push -q || echo "update: push failed, the commit stays local." >&2
         fi
         echo "==> Done"
