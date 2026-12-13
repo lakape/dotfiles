@@ -341,6 +341,9 @@
     # Browser (Helium comes from programs.helium) & communication
     (callPackage ./ladybird.nix { releases = inputs.ladybird-releases; })
     teams-for-linux
+    # Office suite. Declared here (not via `nix profile`) so `libreoffice` is on
+    # the PATH of kos-platform, which launches apps from the launcher.
+    libreoffice-still
     # Video downloader (official AppImage, see clipgrab.nix)
     (callPackage ./clipgrab.nix { })
     # Coding agents (official desktop app, see t3code.nix)
