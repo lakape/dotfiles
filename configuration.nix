@@ -368,26 +368,56 @@
     podman-compose
 
     # `update`: update and switch in one step, never leaving a broken flake.lock.
-    # Builds the new system first; if the build fails, the old flake.lock comes
-    # back and nothing is switched. On success the new flake.lock is committed
-    # and pushed, so the repository stays clean.
+    # Also raises T3 Code (pinned in t3code.nix, which `nix flake update` does
+    # not touch) to its newest stable GitHub release; never downgrades.
+    # Builds the new system first; if the build fails, the old flake.lock and
+    # t3code.nix come back and nothing is switched. On success both are
+    # committed and pushed, so the repository stays clean.
     (writeShellApplication {
       name = "update";
+      runtimeInputs = [ curl jq ];
       text = ''
         repo=/home/${username}/dotfiles
         cd "$repo"
-        backup=$(mktemp)
-        trap 'rm -f "$backup"' EXIT
-        cp flake.lock "$backup"
+        backup=$(mktemp -d)
+        trap 'rm -rf "$backup"' EXIT
+        cp flake.lock t3code.nix "$backup/"
 
         echo "==> Fetching the newest versions"
         nix flake update
 
+        echo "==> Checking for a new T3 Code release"
+        t3_updated=""
+        t3_current=$(sed -n -E 's/^  version = "([^"]+)";$/\1/p' t3code.nix)
+        if t3_tag=$(curl -fsSL https://api.github.com/repos/pingdotgg/t3code/releases/latest | jq -er .tag_name); then
+          t3_latest=''${t3_tag#v}
+          t3_newest=$(printf '%s\n%s\n' "$t3_current" "$t3_latest" | sort -V | tail -n1)
+          if ! [[ $t3_latest =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "update: unexpected T3 Code tag '$t3_tag', T3 Code stays at $t3_current." >&2
+          elif [ "$t3_latest" = "$t3_current" ] || [ "$t3_newest" != "$t3_latest" ]; then
+            echo "T3 Code $t3_current is current."
+          else
+            t3_url="https://github.com/pingdotgg/t3code/releases/download/v$t3_latest/T3-Code-x86_64.AppImage"
+            if t3_hash=$(nix store prefetch-file --json "$t3_url" | jq -er .hash); then
+              sed -i -E \
+                -e "s|^(  version = )\"[^\"]*\";|\1\"$t3_latest\";|" \
+                -e "s|^(    hash = )\"[^\"]*\";|\1\"$t3_hash\";|" \
+                t3code.nix
+              t3_updated=$t3_latest
+              echo "T3 Code: $t3_current -> $t3_latest"
+            else
+              echo "update: could not download T3 Code $t3_latest, it stays at $t3_current." >&2
+            fi
+          fi
+        else
+          echo "update: GitHub not reachable, T3 Code stays at $t3_current." >&2
+        fi
+
         echo "==> Test build (the running system is not touched)"
         if ! nix build --no-link "$repo#nixosConfigurations.nixos.config.system.build.toplevel"; then
-          cp "$backup" flake.lock
+          cp "$backup/flake.lock" "$backup/t3code.nix" .
           echo
-          echo "update: the build failed, the old flake.lock is restored." >&2
+          echo "update: the build failed, the old flake.lock and t3code.nix are restored." >&2
           echo "update: your system is unchanged. Error details are above." >&2
           exit 1
         fi
@@ -395,8 +425,12 @@
         echo "==> Switching to the new system"
         /run/wrappers/bin/sudo nixos-rebuild switch --flake "$repo#nixos"
 
-        if ! git diff --quiet -- flake.lock; then
-          git commit -q -m "chore: update flake inputs" -- flake.lock
+        if ! git diff --quiet -- flake.lock t3code.nix; then
+          msg="chore: update flake inputs"
+          if [ -n "$t3_updated" ]; then
+            msg="$msg and T3 Code to $t3_updated"
+          fi
+          git commit -q -m "$msg" -- flake.lock t3code.nix
           git push -q || echo "update: push failed, the commit stays local." >&2
         fi
         echo "==> Done"

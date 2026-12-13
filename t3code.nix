@@ -2,8 +2,9 @@
 #
 # nixpkgs lags behind (0.1.8 on master), but T3 Code's data directory (~/.t3)
 # must not be opened by an older version than the one that last wrote it.
-# Update: change `version`, set `hash = lib.fakeHash;`, run `rebuild` and copy
-# the hash Nix reports into this file.
+# Update: the `update` command raises `version` and `hash` to the newest stable
+# GitHub release on its own. By hand: change `version`, set
+# `hash = lib.fakeHash;`, run `rebuild` and copy the hash Nix reports here.
 { lib, appimageTools, fetchurl }:
 
 let
