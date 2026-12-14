@@ -209,7 +209,7 @@ sudo nix-store --optimise
 ├── clipgrab.nix               # ClipGrab from the official AppImage
 ├── antigravity.nix            # Antigravity CLI (agy), ACP runtime for T3 Code
 ├── agent-skills.nix           # Matt Pocock's agent skills for Claude Code, Codex & co.
-├── t3code-speech.nix          # T3 Code voice input: Parakeet Ultra preinstalled, dictation preselected
+├── t3code-speech.nix          # T3 Code voice input: Parakeet Ultra preinstalled and preselected
 ├── ladybird.nix               # Ladybird from the official AppImage; version and hash from ladybird.org's releases.json
 ├── iloader.nix                # iLoader: Apple ID sign-in fix, fixed usbmuxd, opens for a connected iPhone/iPad, single window, expiry warning
 ├── home.nix                   # Home Manager: user files, KOS defaults, shell aliases
@@ -226,6 +226,5 @@ sudo nix-store --optimise
 ├── nextkde/                   # NextKDE / KOS desktop shell source tree
 └── scripts/
     ├── install.sh             # Automated installation
-    ├── seed-chromium-local-storage.py # Preselects the T3 Code dictation destination (see t3code-speech.nix)
     └── sync-desktop-to-repo.sh # Copies live KOS settings back into the repository
 ```
