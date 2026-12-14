@@ -9,6 +9,7 @@
     ./filesystems.nix
     ./nvidia.nix
     ./iloader.nix
+    ./local-ai.nix
   ];
 
   # Bootloader EFI settings
