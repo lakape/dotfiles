@@ -37,9 +37,6 @@ let
   };
 in
 {
-  # Public DNS sends this name to the reverse proxy, which does not pass port 8443 on.
-  networking.hosts."192.168.23.10" = [ domain ];
-
   home-manager.users.${username} = {
     home.packages = [ pkgs.opencode ];
     xdg.configFile."opencode/opencode.json".text = builtins.toJSON opencodeConfig;
