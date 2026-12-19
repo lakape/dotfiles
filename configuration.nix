@@ -26,6 +26,13 @@
   networking.hostName = "nixos";
   networking.networkmanager.enable = true;
   networking.networkmanager.plugins = [ pkgs.networkmanager-openvpn ];
+
+  # Flow Desktop (flow-desktop.nix): Linked devices and "Play on" talk to Flow
+  # for Android directly over the home network. TCP 47900 carries linked
+  # devices, 47901 pairing while a code is on screen; UDP 5353 is mDNS, which
+  # the devices use to find each other.
+  networking.firewall.allowedTCPPortRanges = [ { from = 47900; to = 47901; } ];
+  networking.firewall.allowedUDPPorts = [ 5353 ];
   networking.networkmanager.dispatcherScripts = [
     {
       source = pkgs.writeText "htl-storage-dispatcher" ''
@@ -347,6 +354,9 @@
     libreoffice
     # Video downloader (official AppImage, see clipgrab.nix)
     (callPackage ./clipgrab.nix { })
+    # YouTube client with Flow for Android sync and "Play on" (official .deb,
+    # see flow-desktop.nix; scripts/pipepipe-to-flow.py converts PipePipe backups)
+    (callPackage ./flow-desktop.nix { })
     # Coding agents (official desktop app, see t3code.nix)
     (callPackage ./t3code.nix { })
     # Antigravity ACP runtime (`agy`), picked up by T3 Code from PATH
@@ -369,11 +379,12 @@
     podman-compose
 
     # `update`: update and switch in one step, never leaving a broken flake.lock.
-    # Also raises T3 Code (t3code.nix, newest stable GitHub release) and the
-    # Antigravity CLI (antigravity.nix, Google's update manifest), which are
-    # pinned outside the flake inputs; never downgrades either.
+    # Also raises T3 Code (t3code.nix, newest stable GitHub release), the
+    # Antigravity CLI (antigravity.nix, Google's update manifest) and Flow
+    # Desktop (flow-desktop.nix, newest GitHub release, betas included), which
+    # are pinned outside the flake inputs; never downgrades T3 Code or Antigravity.
     # Builds the new system first; if the build fails, the old flake.lock,
-    # t3code.nix and antigravity.nix come back and nothing is switched. On
+    # t3code.nix, antigravity.nix and flow-desktop.nix come back and nothing is switched. On
     # success they are committed and pushed, so the repository stays clean.
     (writeShellApplication {
       name = "update";
@@ -383,7 +394,7 @@
         cd "$repo"
         backup=$(mktemp -d)
         trap 'rm -rf "$backup"' EXIT
-        pinned="flake.lock t3code.nix antigravity.nix"
+        pinned="flake.lock t3code.nix antigravity.nix flow-desktop.nix"
         # shellcheck disable=SC2086
         cp $pinned "$backup/"
 
@@ -447,11 +458,45 @@
           echo "update: Antigravity manifest not reachable, Antigravity stays at $agy_current." >&2
         fi
 
+        echo "==> Checking for a new Flow Desktop release"
+        # GitHub's "latest" release is Flow's newest (betas included, nightlies
+        # not), so any other tag is an update. sort -V would rank 0.1.0-beta4
+        # above 0.1.0, so versions are not compared.
+        flow_updated=""
+        flow_current=$(sed -n -E 's/^  version = "([^"]+)";$/\1/p' flow-desktop.nix)
+        if flow_tag=$(curl -fsSL https://api.github.com/repos/Flow-Tube/Flow-Desktop/releases/latest | jq -er .tag_name); then
+          flow_latest=''${flow_tag#v}
+          if ! [[ $flow_latest =~ ^[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)[0-9]*)?$ ]]; then
+            echo "update: unexpected Flow Desktop tag '$flow_tag', Flow stays at $flow_current." >&2
+          elif [ "$flow_latest" = "$flow_current" ]; then
+            echo "Flow Desktop $flow_current is current."
+          else
+            flow_url="https://github.com/Flow-Tube/Flow-Desktop/releases/download/v$flow_latest/Flow_''${flow_latest}_linux_amd64.deb"
+            if flow_hash=$(nix store prefetch-file --json "$flow_url" | jq -er .hash); then
+              sed -i -E \
+                -e "s|^(  version = )\"[^\"]*\";|\1\"$flow_latest\";|" \
+                -e "s|^(    hash = )\"[^\"]*\";|\1\"$flow_hash\";|" \
+                flow-desktop.nix
+              flow_updated=$flow_latest
+              echo "Flow Desktop: $flow_current -> $flow_latest"
+              if [[ $flow_current == *-* && $flow_latest != *-* ]]; then
+                echo "update: Flow $flow_latest is a stable release. It starts with an empty library" >&2
+                echo "update: next to Flow Beta: in Flow Beta export a backup (Settings > Data & Backup)" >&2
+                echo "update: and import it in Flow, or let Linked devices fill it from the tablet." >&2
+              fi
+            else
+              echo "update: could not download Flow Desktop $flow_latest, it stays at $flow_current." >&2
+            fi
+          fi
+        else
+          echo "update: GitHub not reachable, Flow Desktop stays at $flow_current." >&2
+        fi
+
         echo "==> Test build (the running system is not touched)"
         if ! nix build --no-link "$repo#nixosConfigurations.nixos.config.system.build.toplevel"; then
           for f in $pinned; do cp "$backup/$f" .; done
           echo
-          echo "update: the build failed, the old flake.lock, t3code.nix and antigravity.nix are restored." >&2
+          echo "update: the build failed, the old flake.lock, t3code.nix, antigravity.nix and flow-desktop.nix are restored." >&2
           echo "update: your system is unchanged. Error details are above." >&2
           exit 1
         fi
@@ -467,6 +512,9 @@
           fi
           if [ -n "$agy_updated" ]; then
             msg="$msg, Antigravity to $agy_updated"
+          fi
+          if [ -n "$flow_updated" ]; then
+            msg="$msg, Flow Desktop to $flow_updated"
           fi
           # shellcheck disable=SC2086
           git commit -q -m "$msg" -- $pinned
