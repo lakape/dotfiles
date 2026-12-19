@@ -3,6 +3,26 @@
 
 { config, options, pkgs, lib, username, inputs, ... }:
 
+let
+  # `rebuild`: switch to the configuration in ~/dotfiles; extra arguments go to
+  # nixos-rebuild (e.g. `rebuild --show-trace`). Works in every terminal, also
+  # in T3 Code's: T3 Code runs in a bubblewrap sandbox (appimageTools), which
+  # sets no_new_privs, so the setuid sudo refuses to run there. In that case
+  # the systemd user manager, outside the sandbox, starts sudo, which asks for
+  # the password in the same terminal.
+  rebuild = pkgs.writeShellApplication {
+    name = "rebuild";
+    runtimeInputs = [ pkgs.gnugrep config.systemd.package ];
+    text = ''
+      cmd=(/run/wrappers/bin/sudo /run/current-system/sw/bin/nixos-rebuild switch
+        --flake "/home/${username}/dotfiles#nixos" "$@")
+      if grep -Eq '^NoNewPrivs:[[:space:]]+1$' /proc/self/status; then
+        exec systemd-run --user --pty --pipe --quiet --collect "''${cmd[@]}"
+      fi
+      exec "''${cmd[@]}"
+    '';
+  };
+in
 {
   imports = [
     ./hardware-configuration.nix
@@ -378,6 +398,7 @@
     postgresql
     podman-compose
 
+    rebuild
     # `update`: update and switch in one step, never leaving a broken flake.lock.
     # Also raises T3 Code (t3code.nix, newest stable GitHub release), the
     # Antigravity CLI (antigravity.nix, Google's update manifest) and Flow
@@ -388,7 +409,7 @@
     # success they are committed and pushed, so the repository stays clean.
     (writeShellApplication {
       name = "update";
-      runtimeInputs = [ curl jq ];
+      runtimeInputs = [ curl jq rebuild ];
       text = ''
         repo=/home/${username}/dotfiles
         cd "$repo"
@@ -502,7 +523,7 @@
         fi
 
         echo "==> Switching to the new system"
-        /run/wrappers/bin/sudo nixos-rebuild switch --flake "$repo#nixos"
+        rebuild
 
         # shellcheck disable=SC2086
         if ! git diff --quiet -- $pinned; then
@@ -535,7 +556,6 @@
 
   # Shell aliases
   programs.bash.shellAliases = {
-    rebuild = "/run/wrappers/bin/sudo nixos-rebuild switch --flake /home/${username}/dotfiles#nixos";
     update-flake = "cd /home/${username}/dotfiles && nix flake update";
   };
 

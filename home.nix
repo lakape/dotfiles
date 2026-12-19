@@ -78,7 +78,6 @@
       fi
     '';
     shellAliases = {
-      rebuild = "/run/wrappers/bin/sudo nixos-rebuild switch --flake /home/${username}/dotfiles#nixos";
       update-flake = "cd /home/${username}/dotfiles && nix flake update";
     };
   };
