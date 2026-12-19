@@ -30,6 +30,7 @@ in
     ./nvidia.nix
     ./iloader.nix
     ./local-ai.nix
+    ./kdeconnect.nix
   ];
 
   # Bootloader EFI settings
